@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prashna — Horary Number</title>
+<meta name="description" content="Ask your question and draw a single horary number between 1 and 249 for your Prashna reading.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500&family=Manrope:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-top:#090D22;
+    --bg-mid:#14112E;
+    --bg-bot:#1E1633;
+    --star:#EDEAF5;
+    --ink:#EDEAF5;
+    --ink-soft:#9B94B8;
+    --ink-faint:#6E678A;
+    --brass:#C9A24B;
+    --brass-lite:#E4C878;
+    --brass-deep:#A6813A;
+    --line:rgba(237,234,245,0.10);
+    --line-soft:rgba(237,234,245,0.055);
+    --panel:rgba(237,234,245,0.035);
+    --panel-brd:rgba(237,234,245,0.09);
+    --danger:#E0A6A0;
+    --focus:#E4C878;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    font-family:'Manrope',system-ui,-apple-system,sans-serif;
+    color:var(--ink);
+    background:linear-gradient(180deg,var(--bg-top) 0%,var(--bg-mid) 56%,var(--bg-bot) 100%);
+    background-attachment:fixed;
+    min-height:100dvh;
+    -webkit-font-smoothing:antialiased;
+    line-height:1.55;
+    overflow-x:hidden;
+    position:relative;
+  }
+
+  /* ---- ambient starfield (filled by JS) ---- */
+  .stars{position:fixed;inset:0;pointer-events:none;z-index:0}
+  .stars i{position:absolute;border-radius:50%;background:var(--star);opacity:.06;
+           animation:twinkle 7s ease-in-out infinite}
+  @keyframes twinkle{0%,100%{opacity:.05}50%{opacity:.45}}
+
+  .wrap{position:relative;z-index:1;max-width:560px;margin:0 auto;
+        padding:clamp(28px,7vw,64px) clamp(20px,6vw,40px) 48px;
+        display:flex;flex-direction:column;align-items:center;text-align:center}
+
+  /* ---- header ---- */
+  .eyebrow{font-size:12px;letter-spacing:.32em;text-transform:uppercase;
+           color:var(--brass);font-weight:600;margin-bottom:18px}
+  h1{font-family:'Cormorant Garamond',Georgia,serif;font-weight:300;
+     font-size:clamp(34px,8.5vw,52px);line-height:1.08;letter-spacing:.01em;margin-bottom:14px}
+  .lede{color:var(--ink-soft);font-size:clamp(14px,3.6vw,16px);max-width:42ch;font-weight:400}
+
+  /* ---- the wheel / stage ---- */
+  .stage{position:relative;width:min(78vw,300px);aspect-ratio:1;margin:clamp(28px,7vw,44px) 0}
+  .wheel{position:absolute;inset:0;width:100%;height:100%}
+  .glow{position:absolute;inset:0;border-radius:50%;
+        background:radial-gradient(circle at 50% 50%,rgba(228,200,120,.30),rgba(228,200,120,0) 62%);
+        opacity:0;transform:scale(.6);transition:opacity 1.1s ease,transform 1.1s ease;z-index:-1}
+  .center{position:absolute;inset:0;display:flex;flex-direction:column;
+          align-items:center;justify-content:center;gap:6px}
+
+  .await{font-family:'Cormorant Garamond',serif;font-weight:300;font-style:italic;
+         font-size:clamp(17px,4.4vw,21px);color:var(--ink-soft);max-width:11ch;line-height:1.25}
+
+  /* number: lining figures (flat on the baseline, no descenders → nothing clips) */
+  .number{font-family:'Playfair Display',Georgia,serif;font-weight:600;
+          font-variant-numeric:lining-nums;font-feature-settings:"lnum" 1;
+          font-size:clamp(74px,21vw,124px);line-height:1.15;
+          background:linear-gradient(160deg,var(--brass-lite),var(--brass) 55%,var(--brass-deep));
+          -webkit-background-clip:text;background-clip:text;color:transparent;
+          opacity:0;transform:scale(.82)}
+
+  .stage.revealed .glow{opacity:1;transform:scale(1)}
+  .stage.revealed .number{animation:settle .8s cubic-bezier(.16,.84,.34,1) forwards}
+  @keyframes settle{to{opacity:1;transform:scale(1)}}
+
+  /* ---- ask block ---- */
+  .ask{width:100%;display:flex;flex-direction:column;gap:14px}
+  label.q-label{font-size:13px;letter-spacing:.04em;color:var(--ink-soft);text-align:left;font-weight:500}
+  textarea{width:100%;min-height:96px;resize:vertical;
+           background:var(--panel);border:1px solid var(--panel-brd);border-radius:14px;
+           padding:15px 16px;color:var(--ink);font-family:inherit;font-size:16px;line-height:1.5;
+           transition:border-color .2s ease,background .2s ease}
+  textarea::placeholder{color:var(--ink-faint)}
+  textarea:focus{outline:none;border-color:var(--brass);background:rgba(237,234,245,.06)}
+  textarea:disabled{opacity:.65;cursor:default}
+
+  .hint{font-size:13px;color:var(--danger);text-align:left;min-height:18px;
+        opacity:0;transition:opacity .2s ease}
+  .hint.show{opacity:1}
+
+  .btn{font-family:inherit;font-size:15px;font-weight:600;letter-spacing:.02em;
+       border:none;border-radius:14px;padding:15px 22px;min-height:54px;cursor:pointer;
+       transition:transform .12s ease,box-shadow .2s ease,background .2s ease,opacity .2s ease}
+  .btn:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+  .btn:active{transform:translateY(1px)}
+
+  .btn-primary{background:linear-gradient(135deg,var(--brass-lite),var(--brass-deep));
+               color:#1B1206;box-shadow:0 6px 24px rgba(201,162,75,.24)}
+  .btn-primary:hover{box-shadow:0 8px 30px rgba(201,162,75,.34)}
+  .btn-primary:disabled{opacity:.4;cursor:default;box-shadow:none}
+
+  .note{font-size:13px;color:var(--ink-faint);line-height:1.5;text-align:center;max-width:40ch;margin:0 auto}
+
+  /* ---- result / share block ---- */
+  .result{width:100%;display:none;flex-direction:column;gap:20px;margin-top:6px}
+  .result.show{display:flex;animation:fadein .6s ease both}
+  @keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  .qcard{background:var(--panel);border:1px solid var(--panel-brd);border-radius:14px;
+         padding:16px 18px;text-align:left}
+  .qcard .k{font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--ink-faint);
+            margin-bottom:7px}
+  .qcard .v{font-size:16px;color:var(--ink);line-height:1.5;word-break:break-word}
+
+  .sendnote{color:var(--ink-soft);font-size:14px;line-height:1.55;max-width:44ch;margin:0 auto}
+
+  .actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+  .btn-ghost{background:rgba(237,234,245,.05);color:var(--ink);
+             border:1px solid var(--panel-brd);flex:1 1 auto;min-width:130px}
+  .btn-ghost:hover{background:rgba(237,234,245,.09)}
+  .btn-link{background:none;color:var(--ink-soft);border:none;min-height:44px;
+            font-weight:500;text-decoration:underline;text-underline-offset:3px}
+  .btn-link:hover{color:var(--ink)}
+
+  .hidden{display:none !important}
+
+  footer{margin-top:44px;color:var(--ink-faint);font-size:12.5px;line-height:1.6;
+         letter-spacing:.02em;text-align:center}
+  footer .rule{width:34px;height:1px;background:var(--line);margin:0 auto 16px}
+
+  @media (prefers-reduced-motion: reduce){
+    .stars i{animation:none;opacity:.14}
+    .glow{transition:none}
+    .stage.revealed .number{animation:none;opacity:1;transform:none}
+    .result.show{animation:none}
+  }
+</style>
+</head>
+<body>
+  <div class="stars" aria-hidden="true"></div>
+
+  <main class="wrap">
+    <div class="eyebrow">Prashna</div>
+    <h1>Your horary number</h1>
+    <p class="lede">Hold your question clearly in mind, then draw a single number between 1 and 249 for your reading.</p>
+
+    <!-- the wheel: 360° ecliptic graduated into its 249 subs -->
+    <div class="stage" id="stage">
+      <div class="glow" aria-hidden="true"></div>
+      <svg class="wheel" viewBox="0 0 300 300" aria-hidden="true">
+        <!-- outer hairline ring -->
+        <circle cx="150" cy="150" r="140" fill="none" stroke="var(--line)" stroke-width="1"/>
+        <!-- sub-scale: ~249 fine graduations around the wheel -->
+        <circle cx="150" cy="150" r="131" fill="none" stroke="rgba(201,162,75,0.22)"
+                stroke-width="5" stroke-dasharray="0.7 2.606"/>
+        <!-- inner faint ring -->
+        <circle cx="150" cy="150" r="112" fill="none" stroke="var(--line-soft)"
+                stroke-width="1" stroke-dasharray="1 6"/>
+      </svg>
+      <div class="center">
+        <!-- before drawing -->
+        <div id="preState">
+          <div class="await">Ask, and a number will appear</div>
+        </div>
+        <!-- after drawing -->
+        <div id="postState" class="hidden">
+          <div class="number" id="numberOut" aria-live="polite">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ask -->
+    <div class="ask">
+      <label class="q-label" for="q">Your question</label>
+      <textarea id="q" placeholder="Type the question you are seeking guidance on…"
+                autocomplete="off" spellcheck="true"></textarea>
+      <div class="hint" id="hint" role="alert">Please type your question first.</div>
+      <button class="btn btn-primary" id="draw">Draw my number</button>
+      <p class="note">You may draw only once for each question. Ask sincerely — the number that comes is yours.</p>
+    </div>
+
+    <!-- result + share -->
+    <div class="result" id="result">
+      <div class="qcard">
+        <div class="k">Your question</div>
+        <div class="v" id="qEcho"></div>
+      </div>
+      <p class="sendnote">Send this number and your question to your astrologer — a screenshot, a message, or a call all work.</p>
+      <div class="actions">
+        <button class="btn btn-ghost" id="copy">Copy question &amp; number</button>
+        <button class="btn btn-ghost hidden" id="share">Share</button>
+        <button class="btn btn-ghost hidden" id="email">Email it</button>
+        <button class="btn btn-ghost hidden" id="whatsapp">Send on WhatsApp</button>
+      </div>
+      <button class="btn-link" id="again">Ask a new question</button>
+    </div>
+
+    <footer id="foot" class="hidden">
+      <div class="rule"></div>
+      <div id="footText"></div>
+    </footer>
+  </main>
+
+<script>
+/* ============================================================
+   CONFIG — fill these in to enable the "send it back" buttons.
+   Leave a value as "" (empty) to hide that button.
+   ============================================================ */
+const CONFIG = {
+  astrologerName:     "",              // e.g. "Sanjeev Bhardwaj" — shown in the footer if set
+  astrologerEmail:    "",              // e.g. "you@example.com"  — enables the "Email it" button
+  astrologerWhatsApp: ""               // digits only, with country code, e.g. "919876543210"
+};
+
+/* ============================================================
+   RANDOM NUMBER — browser CSPRNG + rejection sampling.
+   This is the faithful equivalent of Python's
+   secrets.randbelow(249) + 1:
+     • source  : crypto.getRandomValues() draws from the OS
+                 entropy pool (a cryptographically strong RNG),
+                 exactly the class of source `secrets` uses.
+     • uniform : rejection sampling discards the small "overhang"
+                 above the largest multiple of 249 that fits in
+                 2^32, so every number 1–249 is exactly equally
+                 likely. (Never use `% 249` on its own — that
+                 over-weights the low numbers = modulo bias.)
+   ============================================================ */
+function drawHoraryNumber(){
+  const RANGE = 249;
+  const MAX   = 0x100000000;               // 2^32
+  const limit = MAX - (MAX % RANGE);       // 2^32 - 160 : largest multiple of 249 below 2^32
+  const buf   = new Uint32Array(1);
+  let x;
+  do {
+    crypto.getRandomValues(buf);           // fresh CSPRNG draw each iteration
+    x = buf[0];
+  } while (x >= limit);                     // reject the overhang → perfectly uniform
+  return (x % RANGE) + 1;                   // 1 … 249
+}
+
+/* ---- elements ---- */
+const q       = document.getElementById('q');
+const drawBtn = document.getElementById('draw');
+const hint    = document.getElementById('hint');
+const stage   = document.getElementById('stage');
+const preSt    = document.getElementById('preState');
+const postSt  = document.getElementById('postState');
+const numOut  = document.getElementById('numberOut');
+const result  = document.getElementById('result');
+const qEcho   = document.getElementById('qEcho');
+const copyBtn = document.getElementById('copy');
+const shareBtn= document.getElementById('share');
+const emailBtn= document.getElementById('email');
+const waBtn   = document.getElementById('whatsapp');
+const againBtn= document.getElementById('again');
+
+let currentNumber = null;
+let currentQuestion = "";
+
+/* ---- starfield ---- */
+(function makeStars(){
+  const layer = document.querySelector('.stars');
+  const n = 44;
+  let html = "";
+  for(let i=0;i<n;i++){
+    const size = (Math.random()*1.8 + 0.8).toFixed(2);
+    const top  = (Math.random()*100).toFixed(2);
+    const left = (Math.random()*100).toFixed(2);
+    const delay= (Math.random()*7).toFixed(2);
+    const dur  = (Math.random()*5 + 5).toFixed(2);
+    html += `<i style="top:${top}%;left:${left}%;width:${size}px;height:${size}px;animation-delay:${delay}s;animation-duration:${dur}s"></i>`;
+  }
+  layer.innerHTML = html;
+})();
+
+/* ---- share text ---- */
+function shareText(){
+  const lines = [
+    "Prashna — Horary Number",
+    "",
+    "Question: " + currentQuestion,
+    "Number: " + currentNumber + " (of 1–249)"
+  ];
+  return lines.join("\n");
+}
+
+/* ---- the draw (single, locked) ---- */
+function doDraw(){
+  const text = q.value.trim();
+  if(!text){
+    hint.classList.add('show');
+    q.focus();
+    return;
+  }
+  hint.classList.remove('show');
+
+  currentQuestion = text;
+  currentNumber   = drawHoraryNumber();
+
+  // reveal number in the wheel
+  preSt.classList.add('hidden');
+  postSt.classList.remove('hidden');
+  numOut.textContent = currentNumber;
+  // force reflow so the animation runs even though the node just unhid
+  void stage.offsetWidth;
+  stage.classList.add('revealed');
+
+  // lock the input — one draw per question
+  q.disabled = true;
+  drawBtn.disabled = true;
+
+  // show result + share
+  qEcho.textContent = currentQuestion;
+  result.classList.add('show');
+  result.scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+
+/* ---- reset for a genuinely new question ---- */
+function reset(){
+  currentNumber = null;
+  currentQuestion = "";
+  q.value = "";
+  q.disabled = false;
+  drawBtn.disabled = false;
+  hint.classList.remove('show');
+  result.classList.remove('show');
+  stage.classList.remove('revealed');
+  postSt.classList.add('hidden');
+  preSt.classList.remove('hidden');
+  numOut.textContent = "—";
+  q.focus();
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+/* ---- copy ---- */
+async function copyResult(){
+  const txt = shareText();
+  try{
+    await navigator.clipboard.writeText(txt);
+    flash(copyBtn, "Copied ✓");
+  }catch(e){
+    // fallback for older / non-secure contexts
+    const ta = document.createElement('textarea');
+    ta.value = txt; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); flash(copyBtn,"Copied ✓"); }
+    catch(_){ flash(copyBtn,"Copy failed"); }
+    document.body.removeChild(ta);
+  }
+}
+function flash(btn, msg){
+  const original = btn.dataset.label || btn.textContent;
+  btn.dataset.label = original;
+  btn.textContent = msg;
+  setTimeout(()=>{ btn.textContent = btn.dataset.label; }, 1600);
+}
+
+/* ---- events ---- */
+drawBtn.addEventListener('click', doDraw);
+q.addEventListener('input', ()=> hint.classList.remove('show'));
+againBtn.addEventListener('click', reset);
+copyBtn.addEventListener('click', copyResult);
+
+/* Web Share — only if the browser supports it (mostly mobile) */
+if(navigator.share){
+  shareBtn.classList.remove('hidden');
+  shareBtn.addEventListener('click', async ()=>{
+    try{ await navigator.share({title:"Prashna — Horary Number", text:shareText()}); }
+    catch(e){ /* user dismissed — no action */ }
+  });
+}
+
+/* Email / WhatsApp buttons — only if configured */
+if(CONFIG.astrologerEmail){
+  emailBtn.classList.remove('hidden');
+  emailBtn.addEventListener('click', ()=>{
+    const subject = encodeURIComponent("Prashna — Horary Number");
+    const body    = encodeURIComponent(shareText());
+    window.location.href = `mailto:${CONFIG.astrologerEmail}?subject=${subject}&body=${body}`;
+  });
+}
+if(CONFIG.astrologerWhatsApp){
+  waBtn.classList.remove('hidden');
+  waBtn.addEventListener('click', ()=>{
+    const txt = encodeURIComponent(shareText());
+    window.open(`https://wa.me/${CONFIG.astrologerWhatsApp}?text=${txt}`, '_blank', 'noopener');
+  });
+}
+
+/* footer — shown only if a name is configured */
+if(CONFIG.astrologerName){
+  document.getElementById('footText').textContent = "Readings by " + CONFIG.astrologerName;
+  document.getElementById('foot').classList.remove('hidden');
+}
+</script>
+</body>
+</html>
